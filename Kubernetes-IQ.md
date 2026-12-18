@@ -98,7 +98,7 @@ Worker nodes are the machines that run your applications.
 
 ## 5. What is a Pod?
 
-A Pod is the smallest unit you can deploy in Kubernetes. It is a wrapper around one or more containers. Usually, it has just one container.
+A Pod is the smallest unit you can deploy in Kubernetes. It contains around one or more containers. Usually, it has just one container.
 
 Containers in the same pod share the same IP address and can share storage. Pods are temporary. If a pod is replaced, the new one usually gets a different IP.
 
