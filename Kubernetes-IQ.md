@@ -1,0 +1,656 @@
+# Kubernetes Interview Notes
+
+Beginner-friendly Kubernetes concepts, architecture, YAML examples, commands, and troubleshooting interview questions.
+
+---
+
+## Table of Contents
+
+1. [What is Kubernetes?](#1-what-is-kubernetes)
+2. [Docker vs Kubernetes](#2-what-is-the-difference-between-docker-and-kubernetes)
+3. [Kubernetes Architecture](#3-explain-the-architecture-of-kubernetes)
+4. [What Happens When You Run `kubectl apply`?](#4-what-happens-when-you-run-kubectl-apply)
+5. [What is a Pod?](#5-what-is-a-pod)
+6. [What is a Deployment?](#6-what-is-a-deployment)
+7. [Rolling Updates](#7-how-does-a-rolling-update-work)
+8. [Deployment vs StatefulSet vs DaemonSet](#8-deployment-vs-statefulset-vs-daemonset)
+9. [What is a Service?](#9-what-is-a-service)
+10. [Types of Services](#10-types-of-services)
+11. [What is Ingress?](#11-what-is-ingress)
+12. [Ingress vs LoadBalancer Service](#12-ingress-vs-loadbalancer-service)
+13. [ConfigMap vs Secret](#13-configmap-vs-secret)
+14. [PV, PVC and StorageClass](#14-pv-pvc-and-storageclass)
+15. [Liveness, Readiness and Startup Probes](#15-what-are-liveness-readiness-and-startup-probes)
+16. [Kubernetes Autoscaling](#16-how-does-autoscaling-work-in-kubernetes)
+17. [Troubleshooting a Failing Pod](#17-how-do-you-troubleshoot-a-failing-pod)
+18. [Troubleshooting CrashLoopBackOff](#18-how-do-you-troubleshoot-crashloopbackoff)
+19. [Kubernetes Troubleshooting Questions](#19-kubernetes-troubleshooting-questions)
+
+---
+
+## 1. What is Kubernetes?
+
+Kubernetes is an open-source platform used to deploy, scale, and manage containerized applications. It restarts failed containers and can run many copies of an application across many servers.
+
+**Example:** If a shopping app container crashes, Kubernetes restarts it automatically.
+
+---
+
+## 2. What is the Difference Between Docker and Kubernetes?
+
+Docker is a platform used to package an application with its dependencies into an image and run it as a container.
+
+Kubernetes is a container orchestration platform used to deploy, scale, and manage containers across a cluster of machines.
+
+They solve different problems and are often used together: Docker builds the image, and Kubernetes runs it through a container runtime such as containerd.
+
+**Example:**
+
+I can use Docker to build an image of a payment service and test it on my laptop. In production, I can ask Kubernetes to run five replicas across several nodes. If one node fails, Kubernetes creates replacement pods on healthy nodes, provided there is enough capacity.
+
+---
+
+## 3. Explain the Architecture of Kubernetes
+
+Kubernetes follows a cluster architecture with two main parts:
+
+- **Control Plane:** Manages the cluster and makes decisions.
+- **Worker Nodes:** Run the application pods.
+
+### Control Plane Components
+
+The control plane is the brain of the cluster. It manages everything.
+
+| Component | Description | Example |
+|---|---|---|
+| API Server | The main entry point of the cluster. All requests go through it. | When I run `kubectl get pods`, the request goes to the API Server. |
+| etcd | The database of the cluster. It stores all cluster data in key-value form. | Details of my Deployment and its three replicas are saved here. |
+| Scheduler | Decides which node a new pod will run on. | If one node does not have enough memory, it selects another node. |
+| Controller Manager | Makes sure the current state matches the desired state. | I want three pods but only two are running, so one more is created. |
+| Cloud Controller Manager | Connects Kubernetes with a cloud provider like AWS or Azure. | When I create a LoadBalancer Service, it asks the cloud to create a load balancer. |
+
+### Worker Node Components
+
+Worker nodes are the machines that run your applications.
+
+| Component | Description | Example |
+|---|---|---|
+| kubelet | The agent on every node. It makes sure the containers are running and reports their status to the control plane. | If a container crashes, the kubelet restarts it based on the restart policy. |
+| kube-proxy | Manages network rules on the node, so traffic sent to a Service reaches the correct pod. | The frontend calls `payment-service`, and the request is forwarded to one of the payment pods. |
+| Container Runtime | Software that downloads images and runs containers, such as containerd or CRI-O. | It pulls the nginx image and starts the container. |
+
+---
+
+## 4. What Happens When You Run `kubectl apply`?
+
+`kubectl apply` sends your YAML file to the cluster to create or update resources.
+
+### Step-by-step process
+
+1. **API Server:** Receives the request, checks who you are and whether you have permission, and validates the YAML.
+2. **etcd:** The API Server saves the desired state here.
+3. **Controllers:** The Deployment controller creates a ReplicaSet, and the ReplicaSet creates the pods.
+4. **Scheduler:** Selects a node for each new pod.
+5. **kubelet:** The kubelet on that node sees the assigned pod and asks the container runtime to start it.
+6. **Container Runtime:** Pulls the image, if needed, and runs the container.
+
+---
+
+## 5. What is a Pod?
+
+A Pod is the smallest unit you can deploy in Kubernetes. It is a wrapper around one or more containers. Usually, it has just one container.
+
+Containers in the same pod share the same IP address and can share storage. Pods are temporary. If a pod is replaced, the new one usually gets a different IP.
+
+**Example:** A web application runs in one container, and a small log collector runs beside it in the same pod. This helper container is called a **sidecar**.
+
+---
+
+## 6. What is a Deployment?
+
+A Deployment is used to manage pods, mainly for stateless applications.
+
+We tell it which image to use and how many replicas we want. It creates a ReplicaSet, and the ReplicaSet keeps that number of pods running.
+
+A Deployment supports:
+
+- Scaling
+- Rolling updates
+- Rollbacks
+
+---
+
+## 7. How Does a Rolling Update Work?
+
+A rolling update replaces old pods with new ones gradually, so the application can stay available.
+
+### Step-by-step process
+
+1. We change the image version, for example, from `v1` to `v2`.
+2. The Deployment creates a new ReplicaSet.
+3. New pods are started a few at a time.
+4. As new pods become ready, old pods are removed.
+5. This continues until all pods are running `v2`.
+
+### Two settings control the speed
+
+- **maxSurge:** How many extra pods can be created during the update.
+- **maxUnavailable:** How many pods can be unavailable during the update.
+
+**Example:** I have four pods running `v1`, with `maxSurge: 1` and `maxUnavailable: 0`. Kubernetes creates one new `v2` pod, waits until it is ready, then removes one old pod. It repeats this until all four are on `v2`.
+
+### Commands
+
+```bash
+kubectl set image deployment/shop shop=shop:v2
+kubectl rollout status deployment/shop
+kubectl rollout undo deployment/shop
+```
+
+### Deployment YAML Example
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-deployment
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: nginx
+  template:
+    metadata:
+      labels:
+        app: nginx
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.27
+          ports:
+            - containerPort: 80
+```
+
+---
+
+## 8. Deployment vs StatefulSet vs DaemonSet
+
+| Kubernetes Object | Purpose | Example |
+|---|---|---|
+| Deployment | Used for stateless apps. All pods are the same, so any one can be replaced by another. | A website or an API. |
+| StatefulSet | Used for stateful apps. Each pod has a fixed name and can have its own storage. | A database with pods `mysql-0`, `mysql-1`, and `mysql-2`. |
+| DaemonSet | Runs one pod on every eligible node. | Node-level monitoring or log collection agent. |
+
+---
+
+## 9. What is a Service?
+
+A Service gives a stable IP address and DNS name to a group of pods.
+
+Pods are temporary and their IPs change, so other apps connect to the Service instead. It finds pods using labels and distributes traffic among the ready ones.
+
+---
+
+## 10. Types of Services
+
+### ClusterIP
+
+Only for use inside the cluster. It is the default Service type.
+
+**Example:** The backend talks to the database. Users outside the cluster cannot access it directly.
+
+### NodePort
+
+Opens a port on every node, so we can access the app from outside.
+
+**Example:** I open `NodeIP:30080` in the browser to test my app.
+
+### LoadBalancer
+
+Gives an external address through a cloud load balancer.
+
+**Example:** Users open a shopping website hosted on AWS.
+
+### ExternalName
+
+Gives a Service name to something outside the cluster.
+
+**Example:** The app uses the name `my-db`, which points to `db.example.com`.
+
+---
+
+## 11. What is Ingress?
+
+Ingress is a set of rules that sends outside HTTP and HTTPS traffic to Services inside the cluster.
+
+It can:
+
+- Route by domain name or path.
+- Handle SSL/TLS.
+- Send requests to different Services.
+
+It needs an **Ingress Controller**, which does the actual routing. Without an Ingress Controller, the rules do nothing.
+
+### Example
+
+```text
+shop.com/cart       -> cart service
+shop.com/payment    -> payment service
+shop.com            -> frontend service
+```
+
+---
+
+## 12. Ingress vs LoadBalancer Service
+
+| LoadBalancer Service | Ingress |
+|---|---|
+| Gives one app its own external address. | Gives one entry point for many apps and sends each request to the correct one. |
+| Usually requires a separate load balancer for each exposed Service. | Can route multiple applications through one entry point. |
+| Works at the Service level. | Provides HTTP/HTTPS routing using host and path rules. |
+
+**Example:** A shopping website has three Services: home, cart, and payment.
+
+### With LoadBalancer
+
+You usually create three load balancers, one for each Service. This can cost more.
+
+### With Ingress
+
+You can use one load balancer for all three:
+
+```text
+shop.com          -> home
+shop.com/cart     -> cart
+shop.com/payment  -> payment
+```
+
+---
+
+## 13. ConfigMap vs Secret (Detailed Points)
+
+### ConfigMap
+
+A ConfigMap is a Kubernetes object used to store non-sensitive configuration data as key-value pairs.
+
+It keeps configuration separate from the image, so the same image can be used in development, testing, and production.
+
+It can hold single values, such as a hostname, or complete configuration files, such as `nginx.conf`.
+
+**Example:**
+
+```text
+DB_HOST=mysql
+LOG_LEVEL=debug
+```
+
+### Secret
+
+A Secret is a Kubernetes object used to store sensitive data, such as passwords, tokens, and SSH keys.
+
+Its values are base64 encoded in the `data` field, which anyone with access can easily decode. Base64 encoding is not encryption.
+
+Secret types include:
+
+- `Opaque` – General-purpose data.
+- `kubernetes.io/tls` – TLS certificates.
+- `kubernetes.io/dockerconfigjson` – Registry login credentials.
+
+**Example:** A database password used by the backend application.
+
+### How Pods Use ConfigMaps and Secrets
+
+They can be used in two common ways:
+
+1. **Environment variables:** Values are read when the container starts. The pod must be restarted to get updated environment-variable values.
+2. **Mounted files through a volume:** Files are updated automatically after a short delay, except when using `subPath`.
+
+A pod can normally use only the ConfigMaps and Secrets from its own namespace.
+
+---
+
+## 14. PV, PVC and StorageClass
+
+### Why Do We Need Them?
+
+Files inside a container are lost when the container restarts. Kubernetes volumes, backed by persistent storage, keep data even after a pod is replaced.
+
+### PersistentVolume (PV)
+
+A PV is a piece of actual storage in the cluster, such as an AWS EBS disk or an NFS share.
+
+It is created by an administrator or automatically through a StorageClass. Its life is separate from the pod.
+
+### PersistentVolumeClaim (PVC)
+
+A PVC is a request for storage made by a user or application.
+
+It specifies the size and access mode, for example, `10Gi` and `ReadWriteOnce`. Kubernetes binds it to a suitable PV, and the pod uses the PVC.
+
+### StorageClass
+
+A StorageClass defines the type of storage to create, such as SSD or HDD.
+
+It enables dynamic provisioning, so a PV is created automatically when a PVC asks for it.
+
+### Access Modes
+
+| Access Mode | Description |
+|---|---|
+| ReadWriteOnce (RWO) | Read and write by one node. |
+| ReadOnlyMany (ROX) | Read only by many nodes. |
+| ReadWriteMany (RWX) | Read and write by many nodes. |
+| ReadWriteOncePod (RWOP) | Read and write by only one pod. |
+
+---
+
+## 15. What Are Liveness, Readiness and Startup Probes?
+
+Probes are health checks that the kubelet performs on a container.
+
+### Liveness Probe
+
+Checks whether the container is still healthy. If it fails, the container is restarted.
+
+**Example:** The app is stuck and not responding.
+
+### Readiness Probe
+
+Checks whether the container is ready for traffic. If it fails, the pod is removed from the Service's traffic, but it is not restarted.
+
+**Example:** The app is still connecting to the database.
+
+### Startup Probe
+
+Checks whether the app has finished starting. Liveness and readiness checks wait until it succeeds.
+
+**Example:** A large Java app that takes two minutes to start.
+
+### Ways to Check
+
+| Probe Type | Description |
+|---|---|
+| HTTP | Calls a URL such as `/health`. |
+| TCP | Checks whether a port is open. |
+| Exec | Runs a command inside the container. |
+| gRPC | Uses the gRPC health check. |
+
+### Example YAML (Goes Under the Container)
+
+```yaml
+startupProbe:
+  httpGet:
+    path: /health
+    port: 8080
+  failureThreshold: 30
+  periodSeconds: 5
+
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 8080
+  periodSeconds: 10
+
+readinessProbe:
+  httpGet:
+    path: /ready
+    port: 8080
+  periodSeconds: 5
+```
+
+The startup probe above allows up to 150 seconds for the application to start before it is considered failed.
+
+---
+
+## 16. How Does Autoscaling Work in Kubernetes?
+
+Autoscaling adjusts resources automatically based on demand.
+
+### 1. Horizontal Pod Autoscaler (HPA)
+
+Changes the number of pods. It checks metrics, such as CPU, from Metrics Server.
+
+It needs CPU requests set on the containers for percentage-based scaling.
+
+**Example:** Pods increase from two to ten during a sale.
+
+### 2. Vertical Pod Autoscaler (VPA)
+
+Changes the CPU and memory given to pods. It is an add-on that must be installed separately.
+
+**Example:** An app needs more memory than it was given.
+
+### 3. Cluster Autoscaler
+
+Changes the number of nodes. It adds a node when pods are Pending due to a lack of resources and removes underused nodes.
+
+**Example:** There is no room for new pods, so a new server is added.
+
+---
+
+## 17. How Do You Troubleshoot a Failing Pod?
+
+### Interview Answer
+
+"First, I check the pod status using `kubectl get pods`. Then I run `kubectl describe pod` and look at the Events section, because it usually gives a clue about the problem.
+
+Next, I check the application logs using `kubectl logs`. If the container has already restarted, I add `--previous` to see the logs of the last crashed container.
+
+Then I troubleshoot based on the status:
+
+- **CrashLoopBackOff:** I check the logs for application errors or missing configuration.
+- **ImagePullBackOff:** I check the image name, tag, and registry credentials.
+- **Pending:** I check node resources, PVC status, and scheduling rules.
+- **OOMKilled:** I check memory usage and the memory limit.
+
+If the pod is running but not working properly, I check the readiness probe, the Service selector, and the endpoints.
+
+After fixing the issue, I verify that the pod is Running and Ready."
+
+### Commands
+
+```bash
+kubectl get pods
+kubectl describe pod <pod-name>
+kubectl logs <pod-name>
+kubectl logs <pod-name> --previous
+kubectl get events --sort-by=.metadata.creationTimestamp
+kubectl get endpoints
+```
+
+---
+
+## 18. How Do You Troubleshoot CrashLoopBackOff?
+
+### Interview Answer
+
+"CrashLoopBackOff means the container keeps crashing and Kubernetes keeps restarting it.
+
+First, I run `kubectl get pods` to confirm the status and restart count. Then I run `kubectl describe pod` and check the Events, the Last State, the reason, and the exit code.
+
+Next, I check the logs of the crashed container using `kubectl logs --previous`, because the current container may have only just started.
+
+Based on what I find, I fix the cause:
+
+- **Application error:** I fix the code or the startup command.
+- **Missing configuration:** I correct the ConfigMap, Secret, or environment variable.
+- **OOMKilled or exit code 137:** I check memory usage and increase the limit if needed.
+- **Failing liveness probe:** I correct the probe path, port, or timing, or add a startup probe.
+- **Dependency problem:** I check that the database or Service is reachable."
+
+### Useful Commands
+
+```bash
+kubectl get pods
+kubectl describe pod <pod-name>
+kubectl logs <pod-name> --previous
+kubectl get events --sort-by=.metadata.creationTimestamp
+```
+
+---
+
+## 19. Kubernetes Troubleshooting Questions
+
+### 1. A Service Is Not Reaching the Application. What Will You Check?
+
+Check endpoints with:
+
+```bash
+kubectl get endpoints <service-name>
+```
+
+If empty, check that the Service selector matches the pod labels and that the pods are Ready.
+
+Check that `targetPort` matches the port the app listens on.
+
+### 2. A Pod Shows OOMKilled. What Does It Mean?
+
+The container was killed for running out of memory, usually with exit code `137`.
+
+Check memory usage and limits. Fix a memory leak or increase the limit if appropriate.
+
+### 3. A Node Is NotReady. What Will You Do?
+
+Run:
+
+```bash
+kubectl describe node <node-name>
+```
+
+Check the node conditions. On the node, check the kubelet and container runtime:
+
+```bash
+systemctl status kubelet
+```
+
+Also check disk space, memory, and network connectivity.
+
+### 4. A Pod Shows CreateContainerConfigError. Why?
+
+Usually, a ConfigMap, Secret, or key that the pod needs is missing.
+
+Check the events using:
+
+```bash
+kubectl describe pod <pod-name>
+```
+
+### 5. A PVC Is Stuck in Pending. Why?
+
+There is no matching PV, or the StorageClass is wrong or missing.
+
+Some StorageClasses wait until a pod uses the PVC, which is normal.
+
+Check:
+
+```bash
+kubectl get pvc
+kubectl get pv
+kubectl get storageclass
+```
+
+### 6. A Rollout Is Stuck. What Will You Do?
+
+Run:
+
+```bash
+kubectl rollout status deployment/<deployment-name>
+```
+
+Check the new pods' events and logs.
+
+If needed, run:
+
+```bash
+kubectl rollout undo deployment/<deployment-name>
+```
+
+### 7. A Pod Is Evicted. What Does It Mean?
+
+The node was low on resources, such as memory or disk, so the pod was removed.
+
+Check node conditions and set proper resource requests.
+
+### 8. A Pod Is Stuck in Terminating. What Will You Check?
+
+Check for finalizers, volume detach problems, or an unreachable node.
+
+Force delete only as a last option:
+
+```bash
+kubectl delete pod <pod-name> --grace-period=0 --force
+```
+
+### 9. Ingress Returns 502 or 503. What Will You Check?
+
+- Check that the backend pods are Ready.
+- Check that the Service has endpoints.
+- Check the Service name and port in the Ingress.
+- Check the Ingress Controller logs.
+
+Useful commands:
+
+```bash
+kubectl get ingress
+kubectl get pods
+kubectl get endpoints
+kubectl logs <ingress-controller-pod> -n <namespace>
+```
+
+### 10. A Pod Cannot Resolve a Service Name. What Will You Do?
+
+Check that the CoreDNS pods are running in `kube-system`.
+
+```bash
+kubectl get pods -n kube-system
+```
+
+Test DNS from inside a pod:
+
+```bash
+kubectl exec -it <pod-name> -- nslookup <service-name>
+```
+
+Check the namespace and any NetworkPolicies.
+
+### 11. HPA Shows Unknown for CPU. Why?
+
+Metrics Server may not be working, or the pods have no CPU requests.
+
+Check:
+
+```bash
+kubectl get hpa
+kubectl top pods
+kubectl top nodes
+kubectl get pods -n kube-system
+```
+
+---
+
+## Quick Revision: Important Kubernetes Commands
+
+| Command | Purpose |
+|---|---|
+| `kubectl get nodes` | List cluster nodes |
+| `kubectl get pods` | List pods |
+| `kubectl get deployments` | List Deployments |
+| `kubectl get services` | List Services |
+| `kubectl get all` | List common resources in the current namespace |
+| `kubectl describe pod <pod-name>` | Show detailed pod information |
+| `kubectl logs <pod-name>` | View container logs |
+| `kubectl apply -f file.yaml` | Create or update resources from YAML |
+| `kubectl delete -f file.yaml` | Delete resources defined in YAML |
+| `kubectl scale deployment <name> --replicas=3` | Scale a Deployment |
+| `kubectl rollout status deployment/<name>` | Check rollout status |
+| `kubectl rollout undo deployment/<name>` | Roll back a Deployment |
+| `kubectl get events` | View cluster events |
+| `kubectl get namespaces` | List namespaces |
+| `kubectl top pods` | View pod resource usage |
+| `kubectl top nodes` | View node resource usage |
+
+---
+
+**End of Kubernetes Interview Notes**
+
+These notes cover Kubernetes fundamentals, architecture, workloads, networking, storage, health checks, autoscaling, and common troubleshooting scenarios for DevOps interviews.
