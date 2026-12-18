@@ -310,17 +310,29 @@ Check the Pods selected by the Service:
 kubectl get endpoints nginx-service
 ```
 
-## 11. What is Ingress?
 
-Ingress is a set of rules that sends outside HTTP and HTTPS traffic to Services inside the cluster.
 
-It can:
+---
+## What is Ingress in Kubernetes?
 
-- Route by domain name or path.
-- Handle SSL/TLS.
-- Send requests to different Services.
+**Ingress is a Kubernetes resource that manages external HTTP and HTTPS access to applications running inside a Kubernetes cluster.**
 
-It needs an **Ingress Controller**, which does the actual routing. Without an Ingress Controller, the rules do nothing.
+In simple words:
+
+**Ingress allows users outside the Kubernetes cluster to access applications using a domain name or URL and routes their requests to the appropriate Services.**
+
+### 1. Why do we need Ingress?
+
+Suppose you have deployed two applications in your Kubernetes cluster:
+
+- Application 1: Frontend
+- Application 2: Backend
+
+You want users outside the cluster to access these applications.
+
+You can use NodePort or LoadBalancer Services, but managing multiple applications this way can become complicated.
+
+**Solution:** Ingress provides a single entry point to route external HTTP/HTTPS traffic to different Services based on domain names or URL paths.
 
 ### Example
 
@@ -330,7 +342,25 @@ shop.com/payment    -> payment service
 shop.com            -> frontend service
 ```
 
----
+### 2. What is an Ingress Controller?
+
+This is an important interview question.
+
+**Ingress is a set of routing rules, whereas Ingress Controller is the component that implements those rules and manages the traffic.**
+
+In simple words:
+
+- **Ingress:** Defines where traffic should go.
+- **Ingress Controller:** Actually handles the incoming traffic and routes it according to Ingress rules.
+
+**Examples of Ingress Controllers:**
+
+- NGINX Ingress Controller
+- Traefik
+- HAProxy
+
+**Important:** Creating an Ingress resource alone does not route traffic. You need an Ingress Controller running in your cluster.
+
 
 ## 12. Ingress vs LoadBalancer Service
 
