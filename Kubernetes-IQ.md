@@ -108,15 +108,14 @@ Containers in the same pod share the same IP address and can share storage. Pods
 
 ## 6. What is a Deployment?
 
-A Deployment is used to manage pods, mainly for stateless applications.
-
-We tell it which image to use and how many replicas we want. It creates a ReplicaSet, and the ReplicaSet keeps that number of pods running.
+A Deployment is a Kubernetes resource used to manage application Pods. It manages ReplicaSets, maintains the desired number of replicas, and supports scaling, rolling updates, and rollbacks.
 
 A Deployment supports:
 
-- Scaling
-- Rolling updates
-- Rollbacks
+- Scaling: Increase or decrease the number of Pods.
+- Self-healing: Replaces failed Pods through its ReplicaSet.
+- Rolling updates: Updates the application without stopping all existing Pods at once.
+- Rollback: Allows you to return to a previous version.
 
 ---
 
