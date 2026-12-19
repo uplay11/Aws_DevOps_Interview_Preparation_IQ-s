@@ -616,64 +616,554 @@ Kubernetes mainly uses three types of autoscaling:
 
 ---
 
-## 17. How Do You Troubleshoot a Failing Pod?
+# Kubernetes Troubleshooting Scenarios
 
-### Interview Answer
+## 1. Application Is Not Working (502 Bad Gateway)
 
-"First, I check the pod status using `kubectl get pods`. Then I run `kubectl describe pod` and look at the Events section, because it usually gives a clue about the problem.
+### Scenario
 
-Next, I check the application logs using `kubectl logs`. If the container has already restarted, I add `--previous` to see the logs of the last crashed container.
+You deployed a complete 3-tier application on Kubernetes, but the application is not working.
 
-Then I troubleshoot based on the status:
+Suppose you have deployed a 3-tier application:
 
-- **CrashLoopBackOff:** I check the logs for application errors or missing configuration.
-- **ImagePullBackOff:** I check the image name, tag, and registry credentials.
-- **Pending:** I check node resources, PVC status, and scheduling rules.
-- **OOMKilled:** I check memory usage and the memory limit.
+1. **Frontend:** React application
+2. **Backend:** Java Spring Boot application
+3. **Database:** MySQL
 
-If the pod is running but not working properly, I check the readiness probe, the Service selector, and the endpoints.
+But when you open your application in the browser, it shows:
 
-After fixing the issue, I verify that the pod is Running and Ready."
+```text
+Application Error
 
-### Commands
+502 Bad Gateway
+```
+
+As a DevOps engineer, how will you troubleshoot this issue?
+
+### Step 1: Check Pod Status
+
+Run:
 
 ```bash
 kubectl get pods
-kubectl describe pod <pod-name>
-kubectl logs <pod-name>
-kubectl logs <pod-name> --previous
-kubectl get events --sort-by=.metadata.creationTimestamp
-kubectl get endpoints
 ```
+
+Example output:
+
+```text
+NAME                 READY   STATUS
+frontend-pod         1/1     Running
+backend-pod          0/1     CrashLoopBackOff
+mysql-pod            1/1     Running
+```
+
+Here, you can see that the backend Pod is continuously crashing.
+
+### Step 2: Check Kubernetes Events
+
+Run:
+
+```bash
+kubectl get events
+```
+
+Example output:
+
+```text
+LAST SEEN   TYPE      REASON       OBJECT
+2m          Normal    Scheduled    pod/backend-pod
+1m          Normal    Pulled       pod/backend-pod
+50s         Warning   BackOff      pod/backend-pod
+```
+
+To see more detailed information:
+
+```bash
+kubectl describe pod backend-pod
+```
+
+You might find:
+
+```text
+Warning  BackOff
+
+Back-off restarting failed container
+```
+
+This indicates that Kubernetes is repeatedly trying to restart the container.
+
+### Step 3: Check Application Logs
+
+Run:
+
+```bash
+kubectl logs backend-pod
+```
+
+Example output:
+
+```text
+Starting Spring Boot Application...
+
+Connecting to MySQL...
+
+ERROR: Access denied for user 'root'
+
+Application failed to start.
+```
+
+Now you have identified the actual problem: the database credentials are incorrect.
+
+### Step 4: Understand Common Reasons for CrashLoopBackOff
+
+**1. Application Error**
+
+Your application has a bug or fails during startup.
+
+Example:
+- Java application has a coding error.
+- Python application has an exception.
+- Application fails to initialize.
+
+**2. Incorrect Database Credentials**
+
+Your application cannot connect to the database because the username or password is incorrect.
+
+**3. Missing Environment Variables**
+
+Your application requires environment variables, but they are not configured.
+
+Example:
+- Missing database hostname.
+- Missing database username.
+- Missing API key.
+
+**4. Incorrect ConfigMap or Secret**
+
+Your application depends on configuration stored in a ConfigMap or Secret, but the required configuration is missing or incorrect.
+
+Example:
+- Wrong database password.
+- Incorrect database URL.
+- Missing API key.
+
+**5. Insufficient Memory (OOMKilled)**
+
+Your container consumes more memory than its configured memory limit.
+
+Example:
+
+```text
+Reason: OOMKilled
+Exit Code: 137
+```
+
+Kubernetes terminates the container because it exceeded its memory limit.
+
+**6. Missing Dependencies**
+
+Your application requires a package or library that is not installed in the Docker image.
+
+Example:
+
+```text
+ModuleNotFoundError: No module named 'flask'
+```
+
+**7. Liveness Probe Failure**
+
+Your application is running, but the liveness probe repeatedly fails.
+
+Kubernetes assumes the container is unhealthy and restarts it.
+
+Example:
+
+```yaml
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 8080
+```
+
+**8. Incorrect File Permissions**
+
+Your application cannot access or execute required files.
+
+Example:
+
+```text
+Permission denied: /app/start.sh
+```
+
+### Step 5: Fix the Issue
+
+Correct the database credentials in your Kubernetes Secret and update or restart the backend application as required.
+
+Then verify:
+
+```bash
+kubectl get pods
+```
+
+Expected output:
+
+```text
+NAME                 READY   STATUS
+frontend-pod         1/1     Running
+backend-pod          1/1     Running
+mysql-pod            1/1     Running
+```
+
+The application should now work, assuming the Services and other configurations are also correct.
 
 ---
 
-## 18. How Do You Troubleshoot CrashLoopBackOff?
+## 2. A Pod Is Stuck in Pending
 
-### Interview Answer
+### What Does Pending Mean?
 
-"CrashLoopBackOff means the container keeps crashing and Kubernetes keeps restarting it.
+Pending means Kubernetes has accepted the Pod, but the Pod has not yet been successfully scheduled and started running.
 
-First, I run `kubectl get pods` to confirm the status and restart count. Then I run `kubectl describe pod` and check the Events, the Last State, the reason, and the exit code.
-
-Next, I check the logs of the crashed container using `kubectl logs --previous`, because the current container may have only just started.
-
-Based on what I find, I fix the cause:
-
-- **Application error:** I fix the code or the startup command.
-- **Missing configuration:** I correct the ConfigMap, Secret, or environment variable.
-- **OOMKilled or exit code 137:** I check memory usage and increase the limit if needed.
-- **Failing liveness probe:** I correct the probe path, port, or timing, or add a startup probe.
-- **Dependency problem:** I check that the database or Service is reachable."
-
-### Useful Commands
+For example, you deployed a backend application, but:
 
 ```bash
 kubectl get pods
-kubectl describe pod <pod-name>
-kubectl logs <pod-name> --previous
-kubectl get events --sort-by=.metadata.creationTimestamp
 ```
+
+Output:
+
+```text
+NAME          READY   STATUS
+backend-pod   0/1     Pending
+```
+
+Now, as a DevOps engineer, how will you troubleshoot it?
+
+### Step 1: Check Pod Details
+
+Run:
+
+```bash
+kubectl describe pod backend-pod
+```
+
+**Why?**
+
+This command gives detailed information about the Pod, including scheduling problems, resource issues and events.
+
+Check the `Events` section.
+
+### Step 2: Check Kubernetes Events
+
+Run:
+
+```bash
+kubectl get events --sort-by='.lastTimestamp'
+```
+
+Suppose you see:
+
+```text
+TYPE      REASON             MESSAGE
+
+Warning   FailedScheduling   0/1 nodes are available:
+                             Insufficient memory.
+```
+
+Now you have identified one possible reason.
+
+### What Does `--sort-by='.lastTimestamp'` Mean?
+
+- `--sort-by`: Sorts Kubernetes events based on a particular field.
+- `.lastTimestamp`: The field containing the last recorded timestamp of an event.
+
+It helps you understand the order in which events happened.
+
+### Step 3: Understand Common Reasons for Pending
+
+**1. Insufficient CPU or Memory**
+
+Suppose your Pod requires:
+
+```yaml
+resources:
+  requests:
+    memory: "4Gi"
+    cpu: "2"
+```
+
+But your Kubernetes node does not have enough available resources.
+
+Kubernetes cannot schedule the Pod.
+
+**2. Node Selector Mismatch**
+
+Your Pod requires a node with a particular label, but no available node has that label.
+
+**3. Taints and Tolerations**
+
+Your node has a taint, but your Pod does not have the matching toleration.
+
+Therefore, Kubernetes cannot schedule the Pod on that node.
+
+**4. PersistentVolume (PV) or PVC Issue**
+
+Your Pod requires storage, but its PersistentVolumeClaim is not bound to a suitable PersistentVolume.
+
+Check:
+
+```bash
+kubectl get pvc
+kubectl get pv
+```
+
+**5. Node NotReady**
+
+Your Kubernetes worker node is not ready.
+
+Check:
+
+```bash
+kubectl get nodes
+```
+
+**6. Insufficient Available Nodes**
+
+There may not be enough suitable worker nodes to schedule the Pod.
+
+### Step 4: Check Node Resources
+
+Run:
+
+```bash
+kubectl describe nodes
+```
+
+Check available CPU, memory, allocated resources and node conditions.
+
+You can also run:
+
+```bash
+kubectl top nodes
+```
+
+**Note:** This command requires Metrics Server.
+
+### Troubleshooting Summary
+
+| Command | Purpose |
+|---|---|
+| `kubectl get pods` | Check Pod status |
+| `kubectl describe pod` | Find Pod scheduling issues |
+| `kubectl get events` | Check Kubernetes events |
+| `kubectl get nodes` | Check node status |
+| `kubectl get pvc` | Check PersistentVolumeClaims |
+| `kubectl describe nodes` | Check node resources and conditions |
+| `kubectl top nodes` | Check node resource usage |
+
+---
+
+## 3. Node Shows NotReady in `kubectl get nodes`
+
+### What Does NotReady Mean?
+
+A Kubernetes Node showing `NotReady` means the control plane is not receiving healthy status information from that worker node, or the node has reported that it is not healthy.
+
+In simple words, Kubernetes cannot currently rely on that node to run workloads properly.
+
+### Step 1: Check Node Status
+
+Run:
+
+```bash
+kubectl get nodes
+```
+
+Example output:
+
+```text
+NAME          STATUS     ROLES           AGE
+master        Ready      control-plane   10d
+worker-1      NotReady   <none>          10d
+```
+
+Here, `worker-1` is not healthy.
+
+### Step 2: Describe the Node
+
+Run:
+
+```bash
+kubectl describe node worker-1
+```
+
+**Why?**
+
+To identify the reason behind the NotReady status.
+
+Check these sections:
+
+- Conditions
+- Events
+- Capacity
+- Allocatable
+
+For example, you might find:
+
+```text
+Conditions:
+
+Ready     False
+Reason:   KubeletNotReady
+Message:  container runtime is not running
+```
+
+Now you have a possible reason: the container runtime is not running.
+
+### Step 3: Check Kubelet Service
+
+Kubelet is an agent running on every worker node. It communicates with the Kubernetes API Server and manages Pods on that node.
+
+SSH into the worker node and run:
+
+```bash
+sudo systemctl status kubelet
+```
+
+If kubelet is stopped:
+
+```bash
+sudo systemctl restart kubelet
+```
+
+Check its logs:
+
+```bash
+sudo journalctl -u kubelet -n 100 --no-pager
+```
+
+**Why?**
+
+Kubelet might have crashed or encountered configuration errors.
+
+### Step 4: Check Container Runtime
+
+Kubernetes needs a container runtime such as containerd to run containers.
+
+Check:
+
+```bash
+sudo systemctl status containerd
+```
+
+If it is stopped:
+
+```bash
+sudo systemctl restart containerd
+```
+
+**Why?**
+
+If the container runtime is not working, kubelet cannot properly manage containers.
+
+### Step 5: Check Disk and Memory
+
+Sometimes a node becomes unhealthy because it is running out of disk space or has memory pressure.
+
+Run these commands on the worker node:
+
+```bash
+df -h
+free -h
+```
+
+Also check:
+
+```bash
+kubectl describe node worker-1
+```
+
+Look for:
+
+- `DiskPressure`
+- `MemoryPressure`
+- `PIDPressure`
+
+### Step 6: Check Network Connectivity
+
+Check whether the worker node can communicate with the Kubernetes API Server.
+
+Also investigate:
+
+- Network connectivity.
+- Firewall rules.
+- API Server connectivity.
+- DNS issues.
+
+### Step 7: Verify Node Status Again
+
+After fixing the issue:
+
+```bash
+kubectl get nodes
+```
+
+Expected output:
+
+```text
+NAME          STATUS     ROLES
+master        Ready      control-plane
+worker-1      Ready      <none>
+```
+
+The worker node is now healthy and ready to run workloads.
+
+### Troubleshooting Summary
+
+| Command | Purpose |
+|---|---|
+| `kubectl get nodes` | Check node status |
+| `kubectl describe node` | Find node issues |
+| `systemctl status kubelet` | Check kubelet service |
+| `systemctl status containerd` | Check container runtime |
+| `journalctl -u kubelet` | Check kubelet logs |
+| `df -h` | Check disk space |
+| `free -h` | Check memory |
+
+---
+
+## Important Kubernetes Troubleshooting Commands
+
+| Command | Purpose |
+|---|---|
+| `kubectl get pods` | Check Pod status |
+| `kubectl get pods -A` | Check Pods in all namespaces |
+| `kubectl describe pod pod-name` | Get detailed Pod information |
+| `kubectl logs pod-name` | Check current container logs |
+| `kubectl logs pod-name --previous` | Check previous container logs |
+| `kubectl get events` | View Kubernetes events |
+| `kubectl get events --sort-by='.lastTimestamp'` | Sort events by last recorded timestamp |
+| `kubectl get nodes` | Check node status |
+| `kubectl describe node node-name` | Get detailed node information |
+| `kubectl top nodes` | Check node resource usage |
+| `kubectl top pods` | Check Pod resource usage |
+| `kubectl get pvc` | Check PersistentVolumeClaims |
+| `kubectl get pv` | Check PersistentVolumes |
+
+---
+
+## Important Interview Tip
+
+When troubleshooting Kubernetes issues, don't immediately restart or delete Pods or Nodes.
+
+First, identify the root cause using:
+
+1. `kubectl get`
+2. `kubectl describe`
+3. `kubectl logs`
+4. `kubectl get events`
+
+Then fix the actual problem and verify that the application is working properly.
 
 ---
 
