@@ -430,39 +430,56 @@ A pod can normally use only the ConfigMaps and Secrets from its own namespace.
 
 ---
 
-## 14. PV, PVC and StorageClass
+## **What is PV and PVC in Kubernetes?**
 
-### Why Do We Need Them?
+**PV (Persistent Volume)** is a storage resource in Kubernetes that provides persistent storage to applications. It is independent of the Pod lifecycle, which means data can remain safe even if a Pod gets deleted or restarted.
 
-Files inside a container are lost when the container restarts. Kubernetes volumes, backed by persistent storage, keep data even after a pod is replaced.
+**PVC (Persistent Volume Claim)** is a request made by a user or application for storage. It requests storage based on requirements such as size and access mode.
 
-### PersistentVolume (PV)
+### **1. How do they work together?**
 
-A PV is a piece of actual storage in the cluster, such as an AWS EBS disk or an NFS share.
+When an application needs persistent storage:
 
-It is created by an administrator or automatically through a StorageClass. Its life is separate from the pod.
+1. We create a PV, which represents the available storage.
+2. We create a PVC to request that storage.
+3. Kubernetes binds the PVC to a suitable PV.
+4. The Pod uses the PVC to access the storage.
 
-### PersistentVolumeClaim (PVC)
+### **2. Real-world example**
 
-A PVC is a request for storage made by a user or application.
+Suppose we are running a MySQL database inside a Kubernetes Pod.
 
-It specifies the size and access mode, for example, `10Gi` and `ReadWriteOnce`. Kubernetes binds it to a suitable PV, and the pod uses the PVC.
+- **PV:** Actual storage where database data is stored.
+- **PVC:** Requests storage for the MySQL database.
+- **Pod:** Uses that storage to save database files.
 
-### StorageClass
+### **3. Simple diagram**
 
-A StorageClass defines the type of storage to create, such as SSD or HDD.
+```text
+       Pod (MySQL)
+            |
+            |
+     PVC (Storage Request)
+            |
+            |
+      PV (Actual Storage)
+            |
+            |
+      Disk / AWS EBS
+```
 
-It enables dynamic provisioning, so a PV is created automatically when a PVC asks for it.
+### **4. Access Modes in Kubernetes**
 
-### Access Modes
+Access Modes define how a Persistent Volume can be accessed by nodes or Pods.
 
-| Access Mode | Description |
+| **Access Mode** | **Description** |
 |---|---|
 | ReadWriteOnce (RWO) | Read and write by one node. |
 | ReadOnlyMany (ROX) | Read only by many nodes. |
 | ReadWriteMany (RWX) | Read and write by many nodes. |
-| ReadWriteOncePod (RWOP) | Read and write by only one pod. |
+| ReadWriteOncePod (RWOP) | Read and write by only one Pod. |
 
+**Note:** ReadWriteOnce means one node can mount the volume for reading and writing. Multiple Pods on that same node may still access it.
 ---
 
 ## 15. What Are Liveness, Readiness and Startup Probes?
