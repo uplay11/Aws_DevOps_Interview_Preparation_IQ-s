@@ -372,6 +372,10 @@ In simple words:
 
 **Example:** A shopping website has three Services: home, cart, and payment.
 
+A load balancer service works at layer four, just TCP and UDP, so it doesn't understand URLs. 
+
+Ingress works at layer seven, so it can read paths, hostnames, and handle TLS
+
 ### With LoadBalancer
 
 You usually create three load balancers, one for each Service. This can cost more.
@@ -546,6 +550,21 @@ readinessProbe:
 The startup probe above allows up to 150 seconds for the application to start before it is considered failed.
 
 ---
+
+### **Interview Question: A Pod is running, but Readiness Probe keeps failing. What happens to the traffic?**
+
+**Answer:**
+
+If the Readiness Probe keeps failing, Kubernetes removes that Pod's IP from the Service endpoints, so no new traffic is sent to that Pod.
+
+- The Pod stays in the Running state.
+- The container is not restarted.
+- The Service stops sending traffic to that Pod.
+- Once the Readiness Probe passes again, the Pod is added back to the Service endpoints and starts receiving traffic.
+
+**Remember:**
+
+Readiness Probe controls traffic, not container restarts.
 
 ## 16. How Does Autoscaling Work in Kubernetes?
 
