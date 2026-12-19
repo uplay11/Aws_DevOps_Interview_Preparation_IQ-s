@@ -484,25 +484,32 @@ Access Modes define how a Persistent Volume can be accessed by nodes or Pods.
 
 ## 15. What Are Liveness, Readiness and Startup Probes?
 
-Probes are health checks that the kubelet performs on a container.
+**Probes are health checks in Kubernetes that help Kubernetes monitor the health and status of containers running inside a Pod.**
 
-### Liveness Probe
+Kubernetes provides three main types of Probes:
 
-Checks whether the container is still healthy. If it fails, the container is restarted.
+### **1. Liveness Probe**
 
-**Example:** The app is stuck and not responding.
+- Checks whether the application is still running properly.
+- If the application becomes unhealthy, Kubernetes restarts the container.
 
-### Readiness Probe
+**Example:** Your application is stuck or not responding. The Liveness Probe detects this and Kubernetes restarts the container.
 
-Checks whether the container is ready for traffic. If it fails, the pod is removed from the Service's traffic, but it is not restarted.
+### **2. Readiness Probe**
 
-**Example:** The app is still connecting to the database.
+- Checks whether the application is ready to receive traffic.
+- If the application is not ready, Kubernetes removes the Pod from the Service's traffic endpoints.
+- It does not restart the container.
 
-### Startup Probe
+**Example:** Your application is still loading or connecting to the database. The Readiness Probe prevents traffic from reaching it until it is ready.
 
-Checks whether the app has finished starting. Liveness and readiness checks wait until it succeeds.
+### **3. Startup Probe**
 
-**Example:** A large Java app that takes two minutes to start.
+- Checks whether the application has successfully started.
+- It is useful for applications that take a long time to start.
+- Until the Startup Probe succeeds, Liveness and Readiness Probes are held back.
+
+**Example:** Your Java application takes 60 seconds to start. The Startup Probe gives it time to start before other health checks begin.
 
 ### Ways to Check
 
