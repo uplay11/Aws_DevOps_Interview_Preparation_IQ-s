@@ -88,11 +88,19 @@ lsof -i
 **Note:** `netstat` may require the `net-tools` package. `ss` is generally available by default on Ubuntu.
 
 ps -ef                     # Shows all running processes in full detail
+
 ps -ef | grep nginx        # Finds a specific process (e.g., nginx)
+
 pgrep nginx                # Displays process ID(s) for nginx
+
 top                        # Live view of running processes (CPU, memory usage)
+
 htop                       # Interactive version of top (easier to read/manage)
+
 sudo systemctl status nginx # Checks if a service like nginx is active or stopped
+
 pidof nginx                # Shows the PID of a running service
+
 kill <PID>                 # Gracefully stops a process by its PID
+
 kill -9 <PID>              # Forcefully kills a process (use with caution)
